@@ -538,21 +538,63 @@ async function rutaReto(match) {
   $("#reto-activity-name").textContent = `${reto.cantidad || ""} ${reto.actividades?.nombre || ""}`.trim();
   $("#reto-activity-desc").textContent = reto.actividades?.descripcion || "";
 
-  const url  = $("#reto-video-url");
-  const btn  = $("#reto-submit");
-  const check = () => btn.disabled = !url.value.trim();
-  url.oninput = check;
+  const fileInput = $("#reto-video-file");
+  const btn       = $("#reto-submit");
+  const status    = $("#reto-video-status");
+  const defaultStatus = status?.textContent || "";
+  const check = () => btn.disabled = !(fileInput.files && fileInput.files[0]);
+
+  fileInput.onchange = () => {
+    const f = fileInput.files?.[0];
+    if (f) status.textContent = `${f.name} (${Math.round(f.size/1024/1024*10)/10} MB)`;
+    else   status.textContent = defaultStatus;
+    check();
+  };
   check();
 
   btn.onclick = async () => {
     $("#err-reto").textContent = "";
+    const file = fileInput.files?.[0];
+    if (!file) return;
+    if (file.size > 50 * 1024 * 1024) {
+      $("#err-reto").textContent = "El vídeo pesa más de 50 MB. Elige uno más corto.";
+      return;
+    }
+
+    btn.disabled = true;
+    status.textContent = "Subiendo vídeo…";
+
+    // 1) Subir el archivo al bucket "videos-retos"
+    const ext  = (file.name.split(".").pop() || "mp4").toLowerCase();
+    const path = `${STATE.user.id}/${reto.id_reto}-${Date.now()}.${ext}`;
+
+    const { error: upErr } = await supabase.storage
+      .from("videos-retos")
+      .upload(path, file, { upsert: false, contentType: file.type });
+
+    if (upErr) {
+      $("#err-reto").textContent = "No se pudo subir el vídeo: " + upErr.message;
+      btn.disabled = false;
+      status.textContent = defaultStatus;
+      return;
+    }
+
+    // 2) Obtener la URL pública del vídeo
+    const { data: urlData } = supabase.storage.from("videos-retos").getPublicUrl(path);
+    const videoUrl = urlData?.publicUrl || "";
+
+    // 3) Guardar la fila en realiza_reto
     const { error } = await supabase.from("realiza_reto").insert({
       id_usuario: STATE.user.id,
       id_reto: reto.id_reto,
-      valoracion: "bien",   // puntos fijos (10)
-      videos: [url.value.trim()],
+      valoracion: "bien",
+      videos: [videoUrl],
     });
-    if (error) { $("#err-reto").textContent = error.message; return; }
+    if (error) {
+      $("#err-reto").textContent = error.message;
+      btn.disabled = false;
+      return;
+    }
     toast("¡Reto enviado!");
     ir(`#/grupo/${idGrupo}/reto`);
   };
