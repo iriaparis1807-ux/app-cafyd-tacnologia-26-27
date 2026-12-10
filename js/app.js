@@ -406,21 +406,60 @@ async function rutaHomeGrupo(match) {
   btnLeave.onclick = async () => {
     if (!confirm(`¿Seguro que quieres abandonar el grupo "${g.nombre}"? Perderás tu participación y los puntos acumulados en él.`)) return;
 
-    // Borrar primero los retos que tengas hechos en ESTE grupo
+    // ¿Soy el último miembro del grupo?
+    const { data: miembros } = await supabase
+      .from("participaciones")
+      .select("id_usuario")
+      .eq("id_grupo", idGrupo);
+    const soyElUltimo = (miembros || []).length === 1
+                     && miembros[0].id_usuario === STATE.user.id;
+
+    // Retos del grupo
     const { data: retosDelGrupo } = await supabase
       .from("retos_diarios")
       .select("id_reto")
       .eq("id_grupo", idGrupo);
     const idsRetos = (retosDelGrupo || []).map(r => r.id_reto);
-    if (idsRetos.length) {
-      await supabase
-        .from("realiza_reto")
-        .delete()
-        .eq("id_usuario", STATE.user.id)
-        .in("id_reto", idsRetos);
+
+    // Función auxiliar: borrar del Storage los vídeos de una lista de realiza_reto
+    const borrarVideosDe = async (rows) => {
+      const paths = [];
+      (rows || []).forEach(rr => (rr.videos || []).forEach(u => {
+        const m = String(u).match(/\/videos-retos\/(.+)$/);
+        if (m) paths.push(m[1]);
+      }));
+      if (paths.length) {
+        await supabase.storage.from("videos-retos").remove(paths);
+      }
+    };
+
+    if (soyElUltimo) {
+      // Borrar TODOS los vídeos del grupo (todos los participantes)
+      if (idsRetos.length) {
+        const { data: todas } = await supabase
+          .from("realiza_reto")
+          .select("videos")
+          .in("id_reto", idsRetos);
+        await borrarVideosDe(todas);
+      }
+      // El trigger limpiar_grupo_vacio borrará el grupo + retos + realiza_reto al borrar la participación
+    } else {
+      // Solo borrar MIS vídeos y MIS realiza_reto del grupo
+      if (idsRetos.length) {
+        const { data: mios } = await supabase
+          .from("realiza_reto")
+          .select("videos")
+          .eq("id_usuario", STATE.user.id)
+          .in("id_reto", idsRetos);
+        await borrarVideosDe(mios);
+
+        await supabase.from("realiza_reto").delete()
+          .eq("id_usuario", STATE.user.id)
+          .in("id_reto", idsRetos);
+      }
     }
 
-    // Borrar la participación
+    // Borrar mi participación (si soy el último, el trigger limpia el resto)
     const { error } = await supabase
       .from("participaciones")
       .delete()
