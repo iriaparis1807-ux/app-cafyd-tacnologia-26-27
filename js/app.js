@@ -401,16 +401,8 @@ async function rutaHomeGrupo(match) {
     toast("Código copiado al portapapeles");
   };
 
-  // Botón "Abandonar grupo" (se añade al vuelo si no existe)
-  let btnLeave = document.getElementById("home-abandonar-grupo");
-  if (!btnLeave) {
-    btnLeave = document.createElement("button");
-    btnLeave.id = "home-abandonar-grupo";
-    btnLeave.className = "btn-text";
-    btnLeave.style.color = "var(--danger)";
-    document.getElementById("screen-home-grupo").appendChild(btnLeave);
-  }
-  btnLeave.textContent = "Abandonar grupo";
+  // Botón "Abandonar grupo" (definido en el HTML)
+  const btnLeave = document.getElementById("home-abandonar-grupo");
   btnLeave.onclick = async () => {
     if (!confirm(`¿Seguro que quieres abandonar el grupo "${g.nombre}"? Perderás tu participación y los puntos acumulados en él.`)) return;
 
