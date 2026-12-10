@@ -84,6 +84,7 @@ const ROUTES = [
   { re: /^#\/grupo\/(\d+)\/ranking$/,        handler: rutaRanking },
   { re: /^#\/grupo\/(\d+)\/historial$/,      handler: rutaHistorialCompleto },
   { re: /^#\/retos$/,                        handler: rutaRetosPendientes },
+  { re: /^#\/ranking-grupos$/,               handler: rutaRankingGrupos },
   { re: /^#\/perfil$/,                       handler: rutaPerfil },
 ];
 
@@ -136,13 +137,6 @@ async function arrancar() {
     const route = el.dataset.route;
     if (!route) return;
     e.preventDefault();
-    // Ruta genérica "#/ranking" de la nav → se reescribe al grupo abierto
-    if (route === "#/ranking") {
-      const g = STATE.grupoActual;
-      if (!g) { toast("Abre un grupo primero", "error"); ir("#/grupos"); return; }
-      ir(`#/grupo/${g.id_grupo}/ranking`);
-      return;
-    }
     ir(route);
   });
 
@@ -795,6 +789,83 @@ async function rutaHistorialCompleto(match) {
   filtroU.onchange = render;
   filtroD.onchange = render;
   render();
+}
+
+/* ---------- Ranking de grupos (tarjetas contraídas) ---------- */
+async function rutaRankingGrupos() {
+  if (!STATE.user) { ir("#/auth"); return; }
+  mostrarPantalla("screen-ranking-grupos");
+  mostrarNav(true, "#/ranking-grupos");
+
+  $("#ranking-grupos-user-name").textContent = STATE.usuario?.nombre_usuario || "—";
+  $("#ranking-grupos-avatar").textContent    = iniciales(STATE.usuario?.nombre_usuario);
+
+  const cont = $("#ranking-grupos-lista");
+  cont.innerHTML = `<div class="empty-state">Cargando…</div>`;
+
+  // Mis grupos
+  const { data: parts } = await supabase
+    .from("participaciones")
+    .select("id_grupo, grupos(id_grupo, nombre, fecha_creacion)")
+    .eq("id_usuario", STATE.user.id);
+
+  if (!parts?.length) {
+    cont.innerHTML = `<div class="empty-state">Aún no estás en ningún grupo.</div>`;
+    return;
+  }
+
+  const idsGrupos = parts.map(p => p.id_grupo);
+
+  // Ranking de todos los grupos + retos de todos los grupos
+  const [{ data: rankings }, { data: retos }] = await Promise.all([
+    supabase.from("ranking_grupo")
+      .select("id_grupo, id_usuario, puntos_totales, retos_completados")
+      .in("id_grupo", idsGrupos),
+    supabase.from("retos_diarios")
+      .select("id_grupo")
+      .in("id_grupo", idsGrupos),
+  ]);
+
+  // Resumen por grupo: miembros, mis puntos, mi posición, días hechos
+  const resumen = Object.fromEntries(parts.map(p => [p.id_grupo, {
+    grupo: p.grupos,
+    miembros: 0,
+    misPuntos: 0,
+    posicion: null,
+    diasHechos: 0,
+  }]));
+
+  (rankings || []).forEach(r => {
+    const g = resumen[r.id_grupo];
+    if (g) g.miembros++;
+  });
+
+  idsGrupos.forEach(id => {
+    const rk = (rankings || [])
+      .filter(r => r.id_grupo === id)
+      .sort((a, b) => b.puntos_totales - a.puntos_totales);
+    const idx = rk.findIndex(r => r.id_usuario === STATE.user.id);
+    if (idx >= 0) {
+      resumen[id].misPuntos = rk[idx].puntos_totales;
+      resumen[id].posicion  = idx + 1;
+    }
+  });
+
+  (retos || []).forEach(r => { if (resumen[r.id_grupo]) resumen[r.id_grupo].diasHechos++; });
+
+  cont.innerHTML = parts.map(p => {
+    const r = resumen[p.id_grupo];
+    return `
+      <div class="group-card" data-route="#/grupo/${p.id_grupo}/ranking">
+        <div class="group-card-icon">${iniciales(r.grupo?.nombre)}</div>
+        <div class="group-card-info">
+          <div class="group-card-name">${r.grupo?.nombre || "—"}</div>
+          <div class="group-card-detail">${r.miembros} miembro${r.miembros !== 1 ? "s" : ""} · ${r.diasHechos}/20 días · ${r.misPuntos} pts${r.posicion ? ` · #${r.posicion}` : ""}</div>
+        </div>
+        <span class="group-card-arrow">→</span>
+      </div>
+    `;
+  }).join("");
 }
 
 /* ---------- Retos pendientes (de todos los grupos) ---------- */
