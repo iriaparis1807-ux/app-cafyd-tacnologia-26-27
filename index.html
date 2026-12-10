@@ -359,15 +359,28 @@
       <span id="toastText">Hecho</span>
     </div>
 
+    <!-- ========== PANTALLA: RETOS PENDIENTES (todos los grupos) ========== -->
+    <section class="screen" id="screen-retos-pendientes">
+      <div class="header">
+        <div>
+          <div class="greeting">Retos pendientes de hoy</div>
+          <div class="user-name" id="retos-user-name">—</div>
+        </div>
+        <div class="avatar" id="retos-avatar" data-route="#/perfil">?</div>
+      </div>
+
+      <div id="retos-pendientes-lista" style="margin-bottom:80px;"></div>
+    </section>
+
     <!-- ========== NAV INFERIOR (oculta en auth/splash) ========== -->
     <nav class="bottom-nav" id="bottom-nav" style="display:none;">
       <div class="nav-item" data-route="#/grupos">
         <span class="nav-icon">🏠</span>
         <span>Grupos</span>
       </div>
-      <div class="nav-item" data-route="#/reto">
+      <div class="nav-item" data-route="#/retos">
         <span class="nav-icon">🎯</span>
-        <span>Reto</span>
+        <span>Retos</span>
       </div>
       <div class="nav-item" data-route="#/ranking">
         <span class="nav-icon">👥</span>
