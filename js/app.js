@@ -130,10 +130,20 @@ async function arrancar() {
   // Delegar clics en elementos con data-route
   document.addEventListener("click", (e) => {
     const el = e.target.closest("[data-route]");
-    if (el) {
-      e.preventDefault();
-      ir(el.dataset.route);
+    if (!el) return;
+    const route = el.dataset.route;
+    if (!route) return;
+    e.preventDefault();
+    // Rutas genéricas de la nav inferior ("#/reto", "#/ranking")
+    // se reescriben al grupo actualmente abierto
+    if (route === "#/reto" || route === "#/ranking") {
+      const g = STATE.grupoActual;
+      if (!g) { toast("Abre un grupo primero", "error"); ir("#/grupos"); return; }
+      const sub = route === "#/reto" ? "reto" : "ranking";
+      ir(`#/grupo/${g.id_grupo}/${sub}`);
+      return;
     }
+    ir(route);
   });
 
   // Auth change
@@ -664,24 +674,6 @@ async function rutaPerfil() {
     ir("#/auth");
   };
 }
-
-/* ============================================================
-   Nav inferior: enrutado dinámico de "Reto" y "Ranking"
-   ============================================================ */
-document.addEventListener("click", (e) => {
-  const item = e.target.closest(".nav-item");
-  if (!item) return;
-  const route = item.dataset.route;
-  if (!route) return;
-  // Reemplazar rutas genéricas por la del grupo actual cuando aplique
-  if (route === "#/reto" || route === "#/ranking") {
-    e.preventDefault();
-    const g = STATE.grupoActual;
-    if (!g) { toast("Abre un grupo primero", "error"); ir("#/grupos"); return; }
-    const sub = route === "#/reto" ? "reto" : "ranking";
-    ir(`#/grupo/${g.id_grupo}/${sub}`);
-  }
-});
 
 /* ============================================================ */
 arrancar();
