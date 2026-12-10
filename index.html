@@ -291,8 +291,29 @@
       <div class="section-title">Clasificación completa</div>
       <div id="ranking-list"></div>
 
-      <div class="section-title">Historial de retos</div>
+      <div class="section-title">
+        Historial de retos
+        <span class="link" id="link-historial-completo">Ver todos →</span>
+      </div>
       <div class="card" id="ranking-historial"></div>
+    </section>
+
+    <!-- ========== PANTALLA: HISTORIAL COMPLETO ========== -->
+    <section class="screen" id="screen-historial-completo">
+      <div class="detail-header">
+        <div class="back-btn" id="historial-back">←</div>
+        <div class="detail-title">Historial completo</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Filtros</div>
+        <label style="display:block;font-size:11px;color:var(--muted);margin:10px 0 6px;letter-spacing:.5px;text-transform:uppercase;font-weight:600;">Participante</label>
+        <select id="historial-filtro-usuario" class="input-inline"></select>
+        <label style="display:block;font-size:11px;color:var(--muted);margin:10px 0 6px;letter-spacing:.5px;text-transform:uppercase;font-weight:600;">Día del desafío</label>
+        <select id="historial-filtro-dia" class="input-inline"></select>
+      </div>
+
+      <div id="historial-completo-lista" style="margin-bottom:80px;"></div>
     </section>
 
     <!-- ========== PANTALLA: PERFIL ========== -->
