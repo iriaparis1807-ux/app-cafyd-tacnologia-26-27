@@ -497,6 +497,9 @@ async function rutaReto(match) {
 
   // Ocultar siempre la pantalla de "crear reto" (ya no se usa)
   $("#reto-create").classList.add("hidden");
+  // Ocultar selector de valoración: ahora los puntos son fijos
+  const scoreCard = document.getElementById("reto-score-selector")?.closest(".card");
+  if (scoreCard) scoreCard.style.display = "none";
 
   // ¿Ya lo hice?
   const { data: mio } = await supabase
@@ -517,7 +520,7 @@ async function rutaReto(match) {
     return;
   }
 
-  // Pantalla de registrar
+  // Pantalla de registrar (solo URL del vídeo, sin valoración)
   $("#reto-create").classList.add("hidden");
   $("#reto-done").classList.add("hidden");
   $("#reto-pending").classList.remove("hidden");
@@ -525,27 +528,18 @@ async function rutaReto(match) {
   $("#reto-activity-name").textContent = `${reto.cantidad || ""} ${reto.actividades?.nombre || ""}`.trim();
   $("#reto-activity-desc").textContent = reto.actividades?.descripcion || "";
 
-  let valoracion = null;
   const url  = $("#reto-video-url");
   const btn  = $("#reto-submit");
-  const check = () => btn.disabled = !(valoracion && url.value.trim());
-
-  $$("#reto-score-selector .score-chip").forEach(chip => {
-    chip.onclick = () => {
-      $$("#reto-score-selector .score-chip").forEach(c => c.classList.remove("selected"));
-      chip.classList.add("selected");
-      valoracion = chip.dataset.val;
-      check();
-    };
-  });
+  const check = () => btn.disabled = !url.value.trim();
   url.oninput = check;
+  check();
 
   btn.onclick = async () => {
     $("#err-reto").textContent = "";
     const { error } = await supabase.from("realiza_reto").insert({
       id_usuario: STATE.user.id,
       id_reto: reto.id_reto,
-      valoracion,
+      valoracion: "bien",   // puntos fijos (10)
       videos: [url.value.trim()],
     });
     if (error) { $("#err-reto").textContent = error.message; return; }
@@ -587,22 +581,50 @@ async function rutaRanking(match) {
   const hist = $("#ranking-historial");
   if (!retos?.length) hist.innerHTML = `<div class="card-hint">Aún no se ha publicado ningún reto.</div>`;
   else {
-    // puntos míos por reto
-    const { data: misRR } = await supabase
-      .from("realiza_reto")
-      .select("id_reto, puntos")
-      .eq("id_usuario", STATE.user.id)
-      .in("id_reto", retos.map(r => r.id_reto));
-    const puntosMios = Object.fromEntries((misRR || []).map(r => [r.id_reto, r.puntos]));
-    hist.innerHTML = retos.map((r, idx) => `
-      <div class="historial-item">
-        <div>
+    // Todos los envíos de todos los participantes, para cada reto
+    const idsRetos = retos.map(r => r.id_reto);
+    const [{ data: todasRR }, { data: parts }] = await Promise.all([
+      supabase.from("realiza_reto")
+        .select("id_reto, id_usuario, puntos, videos, usuarios(nombre_usuario)")
+        .in("id_reto", idsRetos),
+      supabase.from("participaciones")
+        .select("id_usuario, apodo")
+        .eq("id_grupo", idGrupo),
+    ]);
+    const apodoPorUsuario = Object.fromEntries((parts || []).map(p => [p.id_usuario, p.apodo]));
+    const rrPorReto = {};
+    (todasRR || []).forEach(rr => {
+      (rrPorReto[rr.id_reto] = rrPorReto[rr.id_reto] || []).push(rr);
+    });
+
+    hist.innerHTML = retos.map((r, idx) => {
+      const participantes = rrPorReto[r.id_reto] || [];
+      const n = participantes.length;
+      const partHtml = participantes.length ? participantes.map(p => {
+        const nombre = apodoPorUsuario[p.id_usuario] || p.usuarios?.nombre_usuario || "—";
+        const video = (p.videos && p.videos[0]) || null;
+        const esYo = p.id_usuario === STATE.user.id;
+        return `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;font-size:13px;">
+            <span style="color:${esYo ? "var(--primary)" : "var(--text)"};font-weight:${esYo ? "700" : "500"}">
+              ${nombre}${esYo ? " (tú)" : ""}
+            </span>
+            ${video
+              ? `<a href="${video}" target="_blank" rel="noopener" style="color:var(--primary);font-size:12px;text-decoration:none;">Ver vídeo →</a>`
+              : `<span style="color:var(--muted);font-size:12px;">sin vídeo</span>`
+            }
+          </div>
+        `;
+      }).join("") : `<div class="card-hint">Aún nadie lo ha completado.</div>`;
+
+      return `
+        <div style="padding:10px 0;border-bottom:1px solid var(--border);">
           <div class="historial-info-main">Día ${retos.length - idx} · ${r.actividades?.nombre || "—"}</div>
-          <div class="historial-info-sub">${formatFechaCorta(r.fecha_creacion)} · ${r.cantidad || "—"} reps</div>
+          <div class="historial-info-sub">${formatFechaCorta(r.fecha_creacion)} · ${r.cantidad || "—"} reps · ${n} participante${n !== 1 ? "s" : ""}</div>
+          <div style="margin-top:6px;">${partHtml}</div>
         </div>
-        <div class="historial-points">${puntosMios[r.id_reto] != null ? "+" + puntosMios[r.id_reto] + " pts" : "—"}</div>
-      </div>
-    `).join("");
+      `;
+    }).join("");
   }
 }
 
