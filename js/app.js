@@ -137,6 +137,12 @@ async function arrancar() {
     const route = el.dataset.route;
     if (!route) return;
     e.preventDefault();
+    // El "Ver completa" del home de un grupo manda a "#/ranking".
+    // Lo reescribimos al ranking del grupo actualmente abierto.
+    if (route === "#/ranking") {
+      const g = STATE.grupoActual;
+      if (g) { ir(`#/grupo/${g.id_grupo}/ranking`); return; }
+    }
     ir(route);
   });
 
@@ -632,8 +638,8 @@ async function rutaRanking(match) {
   if (!STATE.user) { ir("#/auth"); return; }
   const idGrupo = Number(match[1]);
   mostrarPantalla("screen-ranking");
-  mostrarNav(true, `#/grupo/${idGrupo}`);
-  $("#ranking-back").onclick = () => ir(`#/grupo/${idGrupo}`);
+  mostrarNav(true, "#/ranking-grupos");
+  $("#ranking-back").onclick = () => ir("#/ranking-grupos");
 
   const { data: g } = await supabase.from("grupos").select("*").eq("id_grupo", idGrupo).maybeSingle();
   if (!g) { ir("#/grupos"); return; }
