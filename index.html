@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="theme-color" content="#0b0f1a" />
+  <title>FitReto</title>
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+
+  <div class="app-shell">
+
+    <!-- ========== PANTALLA: CARGA ========== -->
+    <section class="screen active" id="screen-splash">
+      <div class="splash">
+        <div class="splash-logo">FR</div>
+        <div class="splash-name">FitReto</div>
+        <div class="splash-tag">20 días · 1 reto al día · 1 grupo</div>
+      </div>
+    </section>
+
+    <!-- ========== PANTALLA: LOGIN / REGISTRO ========== -->
+    <section class="screen" id="screen-auth">
+      <div class="auth-hero">
+        <div class="splash-logo small">FR</div>
+        <h1 class="auth-title">FitReto</h1>
+        <p class="auth-sub">Retos físicos diarios con tu grupo de amigos.</p>
+      </div>
+
+      <div class="tabs">
+        <button class="tab active" data-tab="login">Entrar</button>
+        <button class="tab" data-tab="register">Registrarse</button>
+      </div>
+
+      <form id="form-login" class="auth-form">
+        <label>Correo
+          <input type="email" name="correo" required autocomplete="email" />
+        </label>
+        <label>Contraseña
+          <input type="password" name="password" required autocomplete="current-password" minlength="6" />
+        </label>
+        <p class="form-error" id="err-login"></p>
+        <button class="btn btn-primary" type="submit">Entrar</button>
+      </form>
+
+      <form id="form-register" class="auth-form hidden">
+        <label>Nombre
+          <input type="text" name="nombre_usuario" required />
+        </label>
+        <label>Correo
+          <input type="email" name="correo" required autocomplete="email" />
+        </label>
+        <label>Teléfono (opcional)
+          <input type="tel" name="numero_telefono" />
+        </label>
+        <label>Contraseña
+          <input type="password" name="password" required autocomplete="new-password" minlength="6" />
+        </label>
+        <p class="form-error" id="err-register"></p>
+        <button class="btn btn-primary" type="submit">Crear cuenta</button>
+      </form>
+    </section>
+
+    <!-- ========== PANTALLA: MIS GRUPOS ========== -->
+    <section class="screen" id="screen-grupos">
+      <div class="header">
+        <div>
+          <div class="greeting">¡Hola de nuevo!</div>
+          <div class="user-name" id="grupos-user-name">—</div>
+        </div>
+        <div class="avatar" id="grupos-avatar" data-route="#/perfil">?</div>
+      </div>
+
+      <h2 class="section-title">Mis grupos</h2>
+      <div id="grupos-list"></div>
+
+      <div class="actions-row">
+        <button class="btn btn-primary" data-route="#/grupos/nuevo">+ Crear grupo</button>
+        <button class="btn btn-secondary" data-route="#/grupos/unirse">Unirse con código</button>
+      </div>
+
+      <button class="btn-text" id="btn-logout">Cerrar sesión</button>
+    </section>
+
+    <!-- ========== PANTALLA: CREAR GRUPO ========== -->
+    <section class="screen" id="screen-grupo-nuevo">
+      <div class="detail-header">
+        <div class="back-btn" data-route="#/grupos">←</div>
+        <div class="detail-title">Crear grupo</div>
+      </div>
+
+      <form id="form-nuevo-grupo" class="auth-form">
+        <label>Nombre del grupo
+          <input type="text" name="nombre" required placeholder="Los Inquebrantables" />
+        </label>
+        <label>Tu apodo en el grupo
+          <input type="text" name="apodo" placeholder="Lucy" />
+        </label>
+        <p class="form-help">Al crear el grupo se te dará un código de invitación para que tus amigos se unan.</p>
+        <p class="form-error" id="err-nuevo-grupo"></p>
+        <button class="btn btn-primary" type="submit">Crear grupo</button>
+      </form>
+    </section>
+
+    <!-- ========== PANTALLA: UNIRSE A GRUPO ========== -->
+    <section class="screen" id="screen-grupo-unirse">
+      <div class="detail-header">
+        <div class="back-btn" data-route="#/grupos">←</div>
+        <div class="detail-title">Unirse a un grupo</div>
+      </div>
+
+      <form id="form-unirse" class="auth-form">
+        <label>Código de invitación
+          <input type="text" name="codigo" required placeholder="ABC123" maxlength="12" />
+        </label>
+        <label>Tu apodo en el grupo
+          <input type="text" name="apodo" placeholder="Lucy" />
+        </label>
+        <p class="form-error" id="err-unirse"></p>
+        <button class="btn btn-primary" type="submit">Unirme</button>
+      </form>
+    </section>
+
+    <!-- ========== PANTALLA: HOME DEL GRUPO ========== -->
+    <section class="screen" id="screen-home-grupo">
+      <div class="header">
+        <div>
+          <div class="greeting">Grupo</div>
+          <div class="user-name" id="home-group-name">—</div>
+        </div>
+        <div class="avatar" id="home-avatar" data-route="#/perfil">?</div>
+      </div>
+
+      <div class="hero-card" id="home-hero">
+        <span class="day-badge" id="home-day-badge">DÍA — DE 20</span>
+        <div class="challenge-name" id="home-challenge-name">Sin reto aún</div>
+        <div class="challenge-date" id="home-challenge-date">—</div>
+        <div class="activity-preview" id="home-activity-preview" style="display:none;">
+          <div>
+            <div class="activity-preview-name" id="home-activity-name">—</div>
+            <div class="activity-preview-points" id="home-activity-points">Hasta 10 puntos</div>
+          </div>
+          <span class="arrow">→</span>
+        </div>
+        <button class="btn btn-secondary" id="home-create-reto" style="display:none;margin-top:12px;">+ Plantear reto de hoy</button>
+      </div>
+
+      <div class="progress-container">
+        <div class="progress-label">
+          <span>Progreso del grupo</span>
+          <span id="home-progress-text">0 / 20 días</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="home-progress-fill" style="width:0%"></div>
+        </div>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat-card">
+          <div class="stat-value" id="home-mis-puntos">0</div>
+          <div class="stat-label">Mis puntos</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="home-mi-posicion">—</div>
+          <div class="stat-label">Posición</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="home-mis-retos">0</div>
+          <div class="stat-label">Retos ✓</div>
+        </div>
+      </div>
+
+      <div class="section-title">
+        Clasificación
+        <span class="link" data-route="#/ranking">Ver completa</span>
+      </div>
+      <div id="home-ranking"></div>
+
+      <div class="card">
+        <div class="card-title">Código de invitación</div>
+        <div class="invite-code" id="home-invite-code">—</div>
+        <div class="card-hint">Compártelo con tus amigos para que se unan al grupo.</div>
+      </div>
+
+      <button class="btn-text" data-route="#/grupos">← Volver a mis grupos</button>
+    </section>
+
+    <!-- ========== PANTALLA: DETALLE DEL RETO ========== -->
+    <section class="screen" id="screen-reto">
+      <div class="detail-header">
+        <div class="back-btn" id="reto-back">←</div>
+        <div class="detail-title" id="reto-title">Reto del día</div>
+      </div>
+
+      <div id="reto-pending">
+        <div class="activity-card">
+          <div class="activity-label">Actividad</div>
+          <div class="activity-name" id="reto-activity-name">—</div>
+          <div class="activity-desc" id="reto-activity-desc">—</div>
+          <div class="points-badge">★ Hasta 10 puntos</div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Enlace de tu vídeo</div>
+          <input type="url" id="reto-video-url" class="input-inline" placeholder="https://..." />
+          <div class="card-hint">Sube el vídeo a Instagram, Drive, WhatsApp… y pega aquí el enlace.</div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">¿Cómo lo has hecho?</div>
+          <div class="score-selector" id="reto-score-selector">
+            <div class="score-chip" data-val="mal">Mal</div>
+            <div class="score-chip" data-val="regular">Regular</div>
+            <div class="score-chip" data-val="bien">Bien</div>
+          </div>
+          <div class="card-hint">Mal = 2 pts · Regular = 6 pts · Bien = 10 pts</div>
+        </div>
+
+        <p class="form-error" id="err-reto"></p>
+        <button class="btn btn-primary" id="reto-submit" disabled>Enviar reto</button>
+      </div>
+
+      <div id="reto-done" class="hidden">
+        <div class="completed-banner">
+          <div class="check-circle">✓</div>
+          <div>
+            <div class="completed-text-main">¡Reto completado!</div>
+            <div class="completed-text-sub" id="reto-done-sub">Has ganado 10 puntos</div>
+          </div>
+        </div>
+
+        <div class="activity-card">
+          <div class="activity-label">Actividad</div>
+          <div class="activity-name" id="reto-done-activity">—</div>
+          <div class="activity-desc" id="reto-done-desc">—</div>
+          <div class="points-badge" id="reto-done-badge">★ 10 puntos conseguidos</div>
+        </div>
+
+        <button class="btn btn-secondary" id="reto-back-to-ranking">Ver clasificación</button>
+      </div>
+
+      <!-- Si el usuario es el primero y aún no hay reto creado -->
+      <div id="reto-create" class="hidden">
+        <div class="activity-card">
+          <div class="activity-label">Hoy aún no hay reto</div>
+          <div class="activity-desc">Plantea tú el reto diario para tu grupo.</div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Actividad</div>
+          <select id="reto-create-actividad" class="input-inline"></select>
+        </div>
+        <div class="card">
+          <div class="card-title">Cantidad (repeticiones, minutos, etc.)</div>
+          <input type="number" id="reto-create-cantidad" class="input-inline" min="1" value="20" />
+        </div>
+        <p class="form-error" id="err-reto-create"></p>
+        <button class="btn btn-primary" id="reto-create-submit">Publicar reto</button>
+      </div>
+    </section>
+
+    <!-- ========== PANTALLA: RANKING COMPLETO ========== -->
+    <section class="screen" id="screen-ranking">
+      <div class="detail-header">
+        <div class="back-btn" id="ranking-back">←</div>
+        <div class="detail-title">Clasificación</div>
+      </div>
+
+      <div class="group-hero">
+        <div class="group-meta">GRUPO · 20 días</div>
+        <div class="group-name" id="ranking-group-name">—</div>
+        <div class="group-meta" id="ranking-group-date">—</div>
+        <div class="group-stats">
+          <div class="group-stat-item">
+            <div class="group-stat-value" id="ranking-miembros">0</div>
+            <div class="group-stat-label">miembros</div>
+          </div>
+          <div class="group-stat-item">
+            <div class="group-stat-value" id="ranking-progreso">0/20</div>
+            <div class="group-stat-label">días</div>
+          </div>
+          <div class="group-stat-item">
+            <div class="group-stat-value" id="ranking-total">0</div>
+            <div class="group-stat-label">puntos totales</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-title">Clasificación completa</div>
+      <div id="ranking-list"></div>
+
+      <div class="section-title">Historial de retos</div>
+      <div class="card" id="ranking-historial"></div>
+    </section>
+
+    <!-- ========== PANTALLA: PERFIL ========== -->
+    <section class="screen" id="screen-perfil">
+      <div class="detail-header">
+        <div class="back-btn" id="perfil-back">←</div>
+        <div class="detail-title">Mi perfil</div>
+      </div>
+
+      <div class="profile-header">
+        <div class="profile-avatar" id="perfil-avatar">?</div>
+        <div class="profile-name" id="perfil-nombre">—</div>
+        <div class="profile-nick" id="perfil-correo">—</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Datos del usuario</div>
+        <div class="info-row">
+          <span class="info-label">Nombre</span>
+          <span class="info-value" id="perfil-f-nombre">—</span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">Correo</span>
+          <span class="info-value" id="perfil-f-correo">—</span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">Teléfono</span>
+          <span class="info-value" id="perfil-f-tel">—</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Mis grupos</div>
+        <div id="perfil-grupos"></div>
+      </div>
+
+      <button class="btn btn-secondary" id="perfil-logout">Cerrar sesión</button>
+    </section>
+
+    <!-- ========== TOAST ========== -->
+    <div class="toast" id="toast">
+      <span>✓</span>
+      <span id="toastText">Hecho</span>
+    </div>
+
+    <!-- ========== NAV INFERIOR (oculta en auth/splash) ========== -->
+    <nav class="bottom-nav" id="bottom-nav" style="display:none;">
+      <div class="nav-item" data-route="#/grupos">
+        <span class="nav-icon">🏠</span>
+        <span>Grupos</span>
+      </div>
+      <div class="nav-item" data-route="#/reto">
+        <span class="nav-icon">🎯</span>
+        <span>Reto</span>
+      </div>
+      <div class="nav-item" data-route="#/ranking">
+        <span class="nav-icon">👥</span>
+        <span>Ranking</span>
+      </div>
+      <div class="nav-item" data-route="#/perfil">
+        <span class="nav-icon">👤</span>
+        <span>Perfil</span>
+      </div>
+    </nav>
+
+  </div>
+
+  <!-- Supabase JS (vía CDN, sin build) y nuestro código -->
+  <script src="./js/config.js"></script>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
