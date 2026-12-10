@@ -83,6 +83,7 @@ const ROUTES = [
   { re: /^#\/grupo\/(\d+)\/reto$/,           handler: rutaReto },
   { re: /^#\/grupo\/(\d+)\/ranking$/,        handler: rutaRanking },
   { re: /^#\/grupo\/(\d+)\/historial$/,      handler: rutaHistorialCompleto },
+  { re: /^#\/retos$/,                        handler: rutaRetosPendientes },
   { re: /^#\/perfil$/,                       handler: rutaPerfil },
 ];
 
@@ -135,13 +136,11 @@ async function arrancar() {
     const route = el.dataset.route;
     if (!route) return;
     e.preventDefault();
-    // Rutas genéricas de la nav inferior ("#/reto", "#/ranking")
-    // se reescriben al grupo actualmente abierto
-    if (route === "#/reto" || route === "#/ranking") {
+    // Ruta genérica "#/ranking" de la nav → se reescribe al grupo abierto
+    if (route === "#/ranking") {
       const g = STATE.grupoActual;
       if (!g) { toast("Abre un grupo primero", "error"); ir("#/grupos"); return; }
-      const sub = route === "#/reto" ? "reto" : "ranking";
-      ir(`#/grupo/${g.id_grupo}/${sub}`);
+      ir(`#/grupo/${g.id_grupo}/ranking`);
       return;
     }
     ir(route);
@@ -796,6 +795,75 @@ async function rutaHistorialCompleto(match) {
   filtroU.onchange = render;
   filtroD.onchange = render;
   render();
+}
+
+/* ---------- Retos pendientes (de todos los grupos) ---------- */
+async function rutaRetosPendientes() {
+  if (!STATE.user) { ir("#/auth"); return; }
+  mostrarPantalla("screen-retos-pendientes");
+  mostrarNav(true, "#/retos");
+
+  $("#retos-user-name").textContent = STATE.usuario?.nombre_usuario || "—";
+  $("#retos-avatar").textContent    = iniciales(STATE.usuario?.nombre_usuario);
+
+  const cont = $("#retos-pendientes-lista");
+  cont.innerHTML = `<div class="empty-state">Cargando…</div>`;
+
+  // Mis grupos
+  const { data: parts } = await supabase
+    .from("participaciones")
+    .select("id_grupo")
+    .eq("id_usuario", STATE.user.id);
+
+  if (!parts?.length) {
+    cont.innerHTML = `<div class="empty-state">Aún no estás en ningún grupo.<br/>Únete o crea uno desde "Grupos".</div>`;
+    return;
+  }
+
+  // Asegurar que existe reto de hoy en cada grupo (la RPC lo sortea si falta)
+  await Promise.all(parts.map(p =>
+    supabase.rpc("obtener_o_crear_reto_hoy", { p_grupo: p.id_grupo })
+  ));
+
+  const idsGrupos = parts.map(p => p.id_grupo);
+
+  // Cargar los retos de hoy de todos mis grupos
+  const { data: retos } = await supabase
+    .from("retos_diarios")
+    .select("id_reto, id_grupo, cantidad, actividades(nombre), grupos(nombre)")
+    .in("id_grupo", idsGrupos)
+    .eq("fecha_creacion", hoyISO());
+
+  const idsRetos = (retos || []).map(r => r.id_reto);
+
+  // Cuáles ya he hecho
+  let realizadosSet = new Set();
+  if (idsRetos.length) {
+    const { data: hechos } = await supabase
+      .from("realiza_reto")
+      .select("id_reto")
+      .eq("id_usuario", STATE.user.id)
+      .in("id_reto", idsRetos);
+    realizadosSet = new Set((hechos || []).map(r => r.id_reto));
+  }
+
+  const pendientes = (retos || []).filter(r => !realizadosSet.has(r.id_reto));
+
+  if (!pendientes.length) {
+    cont.innerHTML = `<div class="empty-state">¡Lo tienes todo hecho por hoy! 🎉</div>`;
+    return;
+  }
+
+  cont.innerHTML = pendientes.map(r => `
+    <div class="group-card" data-route="#/grupo/${r.id_grupo}/reto">
+      <div class="group-card-icon">🎯</div>
+      <div class="group-card-info">
+        <div class="group-card-name">${r.cantidad || ""} ${r.actividades?.nombre || ""}</div>
+        <div class="group-card-detail">${r.grupos?.nombre || "—"}</div>
+      </div>
+      <span class="group-card-arrow">→</span>
+    </div>
+  `).join("");
 }
 
 /* ---------- Perfil ---------- */
