@@ -82,6 +82,7 @@ const ROUTES = [
   { re: /^#\/grupo\/(\d+)$/,                 handler: rutaHomeGrupo },
   { re: /^#\/grupo\/(\d+)\/reto$/,           handler: rutaReto },
   { re: /^#\/grupo\/(\d+)\/ranking$/,        handler: rutaRanking },
+  { re: /^#\/grupo\/(\d+)\/historial$/,      handler: rutaHistorialCompleto },
   { re: /^#\/perfil$/,                       handler: rutaPerfil },
 ];
 
@@ -663,54 +664,138 @@ async function rutaRanking(match) {
   if (!ranking?.length) cont.innerHTML = `<div class="empty-state">Aún no hay clasificación.</div>`;
   else cont.innerHTML = ranking.map((r, i) => itemRanking(r, i, STATE.user.id)).join("");
 
-  const hist = $("#ranking-historial");
-  if (!retos?.length) hist.innerHTML = `<div class="card-hint">Aún no se ha publicado ningún reto.</div>`;
-  else {
-    // Todos los envíos de todos los participantes, para cada reto
-    const idsRetos = retos.map(r => r.id_reto);
-    const [{ data: todasRR }, { data: parts }] = await Promise.all([
-      supabase.from("realiza_reto")
-        .select("id_reto, id_usuario, puntos, videos, usuarios(nombre_usuario)")
-        .in("id_reto", idsRetos),
-      supabase.from("participaciones")
-        .select("id_usuario, apodo")
-        .eq("id_grupo", idGrupo),
-    ]);
-    const apodoPorUsuario = Object.fromEntries((parts || []).map(p => [p.id_usuario, p.apodo]));
-    const rrPorReto = {};
-    (todasRR || []).forEach(rr => {
-      (rrPorReto[rr.id_reto] = rrPorReto[rr.id_reto] || []).push(rr);
-    });
+  // Link al historial completo
+  const linkHist = $("#link-historial-completo");
+  if (linkHist) linkHist.onclick = () => ir(`#/grupo/${idGrupo}/historial`);
 
-    hist.innerHTML = retos.map((r, idx) => {
-      const participantes = rrPorReto[r.id_reto] || [];
-      const n = participantes.length;
-      const partHtml = participantes.length ? participantes.map(p => {
-        const nombre = apodoPorUsuario[p.id_usuario] || p.usuarios?.nombre_usuario || "—";
-        const video = (p.videos && p.videos[0]) || null;
-        const esYo = p.id_usuario === STATE.user.id;
+  // Historial: solo MIS retos realizados
+  const hist = $("#ranking-historial");
+  if (!retos?.length) {
+    hist.innerHTML = `<div class="card-hint">Aún no se ha publicado ningún reto.</div>`;
+  } else {
+    const idsRetos = retos.map(r => r.id_reto);
+    const { data: misRR } = await supabase
+      .from("realiza_reto")
+      .select("id_reto, puntos, videos")
+      .eq("id_usuario", STATE.user.id)
+      .in("id_reto", idsRetos);
+    const miRRPorReto = Object.fromEntries((misRR || []).map(rr => [rr.id_reto, rr]));
+
+    // Orden ascendente para numerar "Día 1, Día 2…"
+    const retosAsc = [...retos].sort((a, b) => a.fecha_creacion.localeCompare(b.fecha_creacion));
+    const diaPorReto = Object.fromEntries(retosAsc.map((r, i) => [r.id_reto, i + 1]));
+
+    const misRetos = retos.filter(r => miRRPorReto[r.id_reto]);
+    if (!misRetos.length) {
+      hist.innerHTML = `<div class="card-hint">Aún no has completado ningún reto.</div>`;
+    } else {
+      hist.innerHTML = misRetos.map(r => {
+        const rr = miRRPorReto[r.id_reto];
+        const video = (rr.videos && rr.videos[0]) || null;
         return `
-          <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;font-size:13px;">
-            <span style="color:${esYo ? "var(--primary)" : "var(--text)"};font-weight:${esYo ? "700" : "500"}">
-              ${nombre}${esYo ? " (tú)" : ""}
-            </span>
-            ${video
-              ? `<a href="${video}" target="_blank" rel="noopener" style="color:var(--primary);font-size:12px;text-decoration:none;">Ver vídeo →</a>`
-              : `<span style="color:var(--muted);font-size:12px;">sin vídeo</span>`
-            }
+          <div style="padding:10px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+            <div>
+              <div class="historial-info-main">Día ${diaPorReto[r.id_reto]} · ${r.actividades?.nombre || "—"}</div>
+              <div class="historial-info-sub">${formatFechaCorta(r.fecha_creacion)} · ${r.cantidad || "—"} reps · +${rr.puntos} pts</div>
+            </div>
+            ${video ? `<a href="${video}" target="_blank" rel="noopener" style="color:var(--primary);font-size:12px;text-decoration:none;">Ver vídeo →</a>` : ``}
           </div>
         `;
-      }).join("") : `<div class="card-hint">Aún nadie lo ha completado.</div>`;
+      }).join("");
+    }
+  }
+}
 
+/* ---------- Historial completo (todas las realizaciones, con filtros) ---------- */
+async function rutaHistorialCompleto(match) {
+  if (!STATE.user) { ir("#/auth"); return; }
+  const idGrupo = Number(match[1]);
+  mostrarPantalla("screen-historial-completo");
+  mostrarNav(true, `#/grupo/${idGrupo}`);
+  $("#historial-back").onclick = () => ir(`#/grupo/${idGrupo}/ranking`);
+
+  // Cargar retos, realizaciones y participaciones
+  const { data: retos } = await supabase
+    .from("retos_diarios")
+    .select("id_reto, fecha_creacion, cantidad, actividades(nombre)")
+    .eq("id_grupo", idGrupo)
+    .order("fecha_creacion", { ascending: true });
+
+  const idsRetos = (retos || []).map(r => r.id_reto);
+
+  const [{ data: realizaciones }, { data: parts }] = await Promise.all([
+    idsRetos.length
+      ? supabase.from("realiza_reto")
+          .select("id_reto, id_usuario, puntos, videos, fecha_creacion, usuarios(nombre_usuario)")
+          .in("id_reto", idsRetos)
+      : Promise.resolve({ data: [] }),
+    supabase.from("participaciones")
+      .select("id_usuario, apodo")
+      .eq("id_grupo", idGrupo),
+  ]);
+
+  const apodoPorUsuario = Object.fromEntries((parts || []).map(p => [p.id_usuario, p.apodo]));
+  const retoPorId      = Object.fromEntries((retos || []).map(r => [r.id_reto, r]));
+  const diaPorReto     = Object.fromEntries((retos || []).map((r, i) => [r.id_reto, i + 1]));
+
+  // Rellenar selectores de filtro
+  const filtroU = $("#historial-filtro-usuario");
+  const filtroD = $("#historial-filtro-dia");
+
+  const usuariosUnicos = (parts || []).map(p => ({
+    id: p.id_usuario,
+    nombre: apodoPorUsuario[p.id_usuario] || "—",
+  }));
+  filtroU.innerHTML = `<option value="">Todos los participantes</option>` +
+    usuariosUnicos.map(u => `<option value="${u.id}">${u.nombre}</option>`).join("");
+
+  const dias = (retos || []).map((_, i) => i + 1);
+  filtroD.innerHTML = `<option value="">Todos los días</option>` +
+    dias.map(d => `<option value="${d}">Día ${d}</option>`).join("");
+
+  const render = () => {
+    const uFilt = filtroU.value;
+    const dFilt = filtroD.value;
+    let items = (realizaciones || []).slice();
+    if (uFilt) items = items.filter(r => r.id_usuario === uFilt);
+    if (dFilt) items = items.filter(r => String(diaPorReto[r.id_reto]) === dFilt);
+
+    // Orden: día desc, y dentro del mismo día por fecha de envío desc
+    items.sort((a, b) => {
+      const da = diaPorReto[a.id_reto] || 0;
+      const db = diaPorReto[b.id_reto] || 0;
+      if (db !== da) return db - da;
+      return (b.fecha_creacion || "").localeCompare(a.fecha_creacion || "");
+    });
+
+    const cont = $("#historial-completo-lista");
+    if (!items.length) {
+      cont.innerHTML = `<div class="empty-state">No hay realizaciones con esos filtros.</div>`;
+      return;
+    }
+    cont.innerHTML = items.map(r => {
+      const reto   = retoPorId[r.id_reto];
+      const nombre = apodoPorUsuario[r.id_usuario] || r.usuarios?.nombre_usuario || "—";
+      const video  = (r.videos && r.videos[0]) || null;
+      const esYo   = r.id_usuario === STATE.user.id;
+      const dia    = diaPorReto[r.id_reto];
       return `
-        <div style="padding:10px 0;border-bottom:1px solid var(--border);">
-          <div class="historial-info-main">Día ${retos.length - idx} · ${r.actividades?.nombre || "—"}</div>
-          <div class="historial-info-sub">${formatFechaCorta(r.fecha_creacion)} · ${r.cantidad || "—"} reps · ${n} participante${n !== 1 ? "s" : ""}</div>
-          <div style="margin-top:6px;">${partHtml}</div>
+        <div class="card" style="padding:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+            <div style="min-width:0;flex:1;">
+              <div style="font-size:14px;font-weight:600;color:${esYo ? "var(--primary)" : "var(--text)"};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${nombre}${esYo ? " (tú)" : ""}</div>
+              <div style="font-size:11px;color:var(--muted);margin-top:2px;">Día ${dia} · ${reto?.actividades?.nombre || "—"} · ${reto?.cantidad || "—"} reps · +${r.puntos} pts</div>
+            </div>
+            ${video ? `<a href="${video}" target="_blank" rel="noopener" style="color:var(--primary);font-size:12px;text-decoration:none;flex-shrink:0;">Ver vídeo →</a>` : ``}
+          </div>
         </div>
       `;
     }).join("");
-  }
+  };
+
+  filtroU.onchange = render;
+  filtroD.onchange = render;
+  render();
 }
 
 /* ---------- Perfil ---------- */
