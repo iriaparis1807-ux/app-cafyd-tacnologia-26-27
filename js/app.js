@@ -401,6 +401,47 @@ async function rutaHomeGrupo(match) {
     toast("Código copiado al portapapeles");
   };
 
+  // Botón "Abandonar grupo" (se añade al vuelo si no existe)
+  let btnLeave = document.getElementById("home-abandonar-grupo");
+  if (!btnLeave) {
+    btnLeave = document.createElement("button");
+    btnLeave.id = "home-abandonar-grupo";
+    btnLeave.className = "btn-text";
+    btnLeave.style.color = "var(--danger)";
+    document.getElementById("screen-home-grupo").appendChild(btnLeave);
+  }
+  btnLeave.textContent = "Abandonar grupo";
+  btnLeave.onclick = async () => {
+    if (!confirm(`¿Seguro que quieres abandonar el grupo "${g.nombre}"? Perderás tu participación y los puntos acumulados en él.`)) return;
+
+    // Borrar primero los retos que tengas hechos en ESTE grupo
+    const { data: retosDelGrupo } = await supabase
+      .from("retos_diarios")
+      .select("id_reto")
+      .eq("id_grupo", idGrupo);
+    const idsRetos = (retosDelGrupo || []).map(r => r.id_reto);
+    if (idsRetos.length) {
+      await supabase
+        .from("realiza_reto")
+        .delete()
+        .eq("id_usuario", STATE.user.id)
+        .in("id_reto", idsRetos);
+    }
+
+    // Borrar la participación
+    const { error } = await supabase
+      .from("participaciones")
+      .delete()
+      .eq("id_grupo", idGrupo)
+      .eq("id_usuario", STATE.user.id);
+    if (error) { toast("No se pudo abandonar: " + error.message, "error"); return; }
+
+    toast(`Has abandonado "${g.nombre}"`);
+    STATE.grupoActual = null;
+    localStorage.removeItem(LS_GRUPO);
+    ir("#/grupos");
+  };
+
   // Asegurar que existe el reto autogenerado del día (lo sortea el servidor)
   await supabase.rpc("obtener_o_crear_reto_hoy", { p_grupo: idGrupo });
 
