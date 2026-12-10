@@ -391,6 +391,9 @@ async function rutaHomeGrupo(match) {
     toast("Código copiado al portapapeles");
   };
 
+  // Asegurar que existe el reto autogenerado del día (lo sortea el servidor)
+  await supabase.rpc("obtener_o_crear_reto_hoy", { p_grupo: idGrupo });
+
   // Retos del grupo (progreso y reto de hoy)
   const { data: retos } = await supabase
     .from("retos_diarios")
@@ -405,6 +408,9 @@ async function rutaHomeGrupo(match) {
 
   const retoHoy = retos?.find(r => r.fecha_creacion === hoyISO());
 
+  // El reto siempre se autogenera, nunca lo eligen los participantes
+  $("#home-create-reto").style.display = "none";
+
   if (retoHoy) {
     $("#home-day-badge").textContent = `DÍA ${diasHechos} DE 20`;
     $("#home-challenge-name").textContent = retoHoy.actividades?.nombre || "Reto";
@@ -414,15 +420,11 @@ async function rutaHomeGrupo(match) {
     $("#home-activity-name").textContent = `${retoHoy.cantidad || ""} ${retoHoy.actividades?.nombre || ""}`.trim();
     $("#home-activity-points").textContent = "Hasta 10 puntos";
     preview.onclick = () => ir(`#/grupo/${idGrupo}/reto`);
-    $("#home-create-reto").style.display = "none";
   } else {
     $("#home-day-badge").textContent = `DÍA ${diasHechos + 1} DE 20`;
-    $("#home-challenge-name").textContent = "Hoy aún no hay reto";
+    $("#home-challenge-name").textContent = "Cargando reto…";
     $("#home-challenge-date").textContent = formatFecha(new Date().toISOString());
     $("#home-activity-preview").style.display = "none";
-    const btn = $("#home-create-reto");
-    btn.style.display = "block";
-    btn.onclick = () => ir(`#/grupo/${idGrupo}/reto`);
   }
 
   // Ranking del grupo
@@ -465,7 +467,7 @@ function itemRanking(r, idx, miId) {
   `;
 }
 
-/* ---------- Reto del día (crear / cumplir) ---------- */
+/* ---------- Reto del día (cumplir) ---------- */
 async function rutaReto(match) {
   if (!STATE.user) { ir("#/auth"); return; }
   const idGrupo = Number(match[1]);
@@ -474,7 +476,10 @@ async function rutaReto(match) {
   $("#reto-back").onclick = () => ir(`#/grupo/${idGrupo}`);
   $("#reto-back-to-ranking").onclick = () => ir(`#/grupo/${idGrupo}/ranking`);
 
-  // ¿Hay reto de hoy?
+  // El reto del día lo sortea el servidor automáticamente
+  await supabase.rpc("obtener_o_crear_reto_hoy", { p_grupo: idGrupo });
+
+  // Cargar reto de hoy
   const { data: reto } = await supabase
     .from("retos_diarios")
     .select("id_reto, fecha_creacion, cantidad, actividades(nombre, descripcion)")
@@ -483,37 +488,15 @@ async function rutaReto(match) {
     .maybeSingle();
 
   if (!reto) {
-    // Pantalla de crear reto
     $("#reto-pending").classList.add("hidden");
     $("#reto-done").classList.add("hidden");
-    $("#reto-create").classList.remove("hidden");
-
-    // cargar catálogo
-    const { data: actividades } = await supabase
-      .from("actividades")
-      .select("*")
-      .order("nombre");
-    const sel = $("#reto-create-actividad");
-    sel.innerHTML = (actividades || []).map(a =>
-      `<option value="${a.id_actividad}">${a.nombre}</option>`
-    ).join("");
-
-    $("#reto-create-submit").onclick = async () => {
-      $("#err-reto-create").textContent = "";
-      const id_actividad = Number(sel.value);
-      const cantidad = Number($("#reto-create-cantidad").value) || null;
-      const { error } = await supabase.from("retos_diarios").insert({
-        id_grupo: idGrupo,
-        id_actividad,
-        fecha_creacion: hoyISO(),
-        cantidad,
-      });
-      if (error) { $("#err-reto-create").textContent = error.message; return; }
-      toast("Reto publicado");
-      ir(`#/grupo/${idGrupo}/reto`); // recarga la vista
-    };
+    $("#reto-create").classList.add("hidden");
+    toast("No se pudo cargar el reto de hoy", "error");
     return;
   }
+
+  // Ocultar siempre la pantalla de "crear reto" (ya no se usa)
+  $("#reto-create").classList.add("hidden");
 
   // ¿Ya lo hice?
   const { data: mio } = await supabase
