@@ -516,7 +516,7 @@ async function rutaHomeGrupo(match) {
     .eq("id_grupo", idGrupo)
     .order("puntos_totales", { ascending: false });
 
-  renderMiniRanking(ranking || []);
+  renderMiniRanking(ranking || [], idGrupo);
 
   // Mis stats
   const mi = (ranking || []).find(r => r.id_usuario === STATE.user.id);
@@ -526,16 +526,19 @@ async function rutaHomeGrupo(match) {
   $("#home-mi-posicion").textContent = pos >= 0 ? `#${pos + 1}` : "—";
 }
 
-function renderMiniRanking(ranking) {
+function renderMiniRanking(ranking, idGrupo) {
   const cont = $("#home-ranking");
   if (!ranking.length) { cont.innerHTML = `<div class="empty-state">Aún nadie ha puntuado.</div>`; return; }
   const top = ranking.slice(0, 3);
-  cont.innerHTML = top.map((r, i) => itemRanking(r, i, STATE.user.id)).join("");
+  cont.innerHTML = top.map((r, i) => itemRanking(r, i, STATE.user.id, idGrupo)).join("");
 }
 
-function itemRanking(r, idx, miId) {
+function itemRanking(r, idx, miId, idGrupo) {
   const esMe = r.id_usuario === miId;
   const rankCls = idx === 0 ? "rank-1" : idx === 1 ? "rank-2" : idx === 2 ? "rank-3" : "";
+  const btnVideos = idGrupo
+    ? `<button class="btn-ver-videos-usuario" data-usuario="${r.id_usuario}" data-grupo="${idGrupo}" title="Ver sus vídeos" style="background:transparent;border:none;color:var(--primary);font-size:18px;cursor:pointer;padding:4px 8px;margin-left:6px;">🎬</button>`
+    : "";
   return `
     <div class="leaderboard-item ${esMe ? "me" : ""}">
       <div class="rank ${rankCls}">${idx + 1}</div>
@@ -545,9 +548,20 @@ function itemRanking(r, idx, miId) {
         <div class="lb-detail">${r.retos_completados} retos completados</div>
       </div>
       <div class="lb-points">${r.puntos_totales} pts</div>
+      ${btnVideos}
     </div>
   `;
 }
+
+// Delega los clicks de los botones de "ver vídeos del usuario" en el ranking
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest(".btn-ver-videos-usuario");
+  if (!btn) return;
+  e.preventDefault();
+  e.stopPropagation();
+  localStorage.setItem("fitreto:filtro_usuario_historial", btn.dataset.usuario);
+  ir(`#/grupo/${btn.dataset.grupo}/historial`);
+});
 
 /* ---------- Reto del día (cumplir) ---------- */
 async function rutaReto(match) {
@@ -700,7 +714,7 @@ async function rutaRanking(match) {
 
   const cont = $("#ranking-list");
   if (!ranking?.length) cont.innerHTML = `<div class="empty-state">Aún no hay clasificación.</div>`;
-  else cont.innerHTML = ranking.map((r, i) => itemRanking(r, i, STATE.user.id)).join("");
+  else cont.innerHTML = ranking.map((r, i) => itemRanking(r, i, STATE.user.id, idGrupo)).join("");
 
   // Link al historial completo
   const linkHist = $("#link-historial-completo");
@@ -790,6 +804,13 @@ async function rutaHistorialCompleto(match) {
   const dias = (retos || []).map((_, i) => i + 1);
   filtroD.innerHTML = `<option value="">Todos los días</option>` +
     dias.map(d => `<option value="${d}">Día ${d}</option>`).join("");
+
+  // Si venimos del ranking con un usuario preseleccionado, aplicarlo
+  const filtroUsuarioPre = localStorage.getItem("fitreto:filtro_usuario_historial");
+  if (filtroUsuarioPre) {
+    filtroU.value = filtroUsuarioPre;
+    localStorage.removeItem("fitreto:filtro_usuario_historial");
+  }
 
   const render = () => {
     const uFilt = filtroU.value;
